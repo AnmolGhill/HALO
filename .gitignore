@@ -1,0 +1,68 @@
+# =============================================================================
+# Root .gitignore — HALO (Neon PostgreSQL + FastAPI + React/Vite)
+# =============================================================================
+
+# --- Environment & Secrets (NEVER commit secrets!) ---
+.env
+.env.*
+!.env.example
+!server/.env.example
+!client/.env.example
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.Python
+*.egg-info/
+dist/
+build/
+.eggs/
+wheels/
+
+# --- Testing, Type-Checking & Linting caches ---
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+coverage.xml
+
+# --- Node.js / React Frontend ---
+node_modules/
+client/dist/
+client/dist-ssr/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# --- Local database artifacts (SQLite is NOT supported; ignored defensively) ---
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.sqlite-shm
+*.sqlite-wal
+
+# --- Uploads, Logs & Temp files ---
+server/uploads/
+uploads/
+logs/
+*.log
+tmp/
+temp/
+
+# --- IDE / OS files ---
+.DS_Store
+Thumbs.db
+.idea/
+*.swp
+*.swo
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json

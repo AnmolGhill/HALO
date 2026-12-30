@@ -1,0 +1,29 @@
+# =============================================================================
+# Docker Compose — HALO FastAPI Server (connects directly to Neon PostgreSQL)
+# =============================================================================
+# Notice: No local SQLite or PostgreSQL container is defined here.
+# Provide your Neon connection string via `server/.env` (DATABASE_URL).
+
+services:
+  server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: halo-server
+    env_file:
+      - ./server/.env
+    environment:
+      PORT: "8000"
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s

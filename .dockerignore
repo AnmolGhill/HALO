@@ -1,0 +1,45 @@
+# =============================================================================
+# Root .dockerignore — Keeps Docker images lean and free of secrets/caches
+# =============================================================================
+
+.git/
+.github/
+.vscode/
+.idea/
+
+# Secrets & environment files
+.env
+.env.*
+!.env.example
+
+# Python environments & caches
+.venv/
+venv/
+**/__pycache__/
+**/*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Frontend artifacts (excluded from server image builds)
+node_modules/
+client/node_modules/
+client/dist/
+dist/
+build/
+
+# Logs, uploads, temp files & legacy DB artifacts
+*.log
+logs/
+tmp/
+temp/
+uploads/
+server/uploads/
+output/
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite-*
