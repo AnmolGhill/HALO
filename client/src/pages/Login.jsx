@@ -32,6 +32,14 @@ const Login = () => {
       if (result.success) {
         alert('Login successful!');
         navigate('/');
+      } else if (result.code === 'EMAIL_NOT_VERIFIED') {
+        alert(result.error || 'Please verify your email address first.');
+        navigate('/register', {
+          state: {
+            verifyEmail: formData.email,
+            message: 'Please enter your 6-digit verification code or click Resend Code.'
+          }
+        });
       } else {
         alert(result.error || 'Login failed');
       }

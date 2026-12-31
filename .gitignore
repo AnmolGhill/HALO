@@ -8,6 +8,10 @@
 !.env.example
 !server/.env.example
 !client/.env.example
+*.pem
+*.key
+*.p12
+*.pfx
 
 # --- Python ---
 __pycache__/
@@ -56,6 +60,9 @@ logs/
 *.log
 tmp/
 temp/
+
+# --- Docker local overrides ---
+docker-compose.override.yml
 
 # --- IDE / OS files ---
 .DS_Store

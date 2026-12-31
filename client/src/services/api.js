@@ -92,6 +92,8 @@ api.interceptors.response.use(
     const isAuthEndpoint =
       url.includes("/auth/login") ||
       url.includes("/auth/register") ||
+      url.includes("/auth/verify-otp") ||
+      url.includes("/auth/resend-otp") ||
       url.includes("/auth/refresh") ||
       url.includes("/auth/forgot-password") ||
       url.includes("/auth/reset-password");
@@ -129,6 +131,8 @@ const updateSection = (section) => (uid, data) =>
 export const apiService = {
   auth: {
     register: (payload) => api.post("/auth/register", payload),
+    verifyOTP: (email, otp) => api.post("/auth/verify-otp", { email, otp }),
+    resendOTP: (email) => api.post("/auth/resend-otp", { email }),
     login: (payload) => api.post("/auth/login", payload),
     refresh: () => refreshAccessToken(),
     logout: () => api.post("/auth/logout", {}),

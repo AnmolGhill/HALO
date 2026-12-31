@@ -22,9 +22,12 @@ from app.schemas.auth import (
     MessageResponse,
     RefreshSessionItem,
     RegisterRequest,
+    RegisterResponse,
+    ResendOTPRequest,
     ResetPasswordRequest,
     UserSummary,
     VerifyEmailRequest,
+    VerifyOTPRequest,
 )
 from app.services.auth_service import AuthService, build_user_summary
 
@@ -37,16 +40,38 @@ def _client_meta(request: Request) -> tuple[str | None, str | None]:
     return ip, request.headers.get("User-Agent")
 
 
-@router.post("/register", response_model=AuthTokenResponse, status_code=201)
+@router.post("/register", response_model=RegisterResponse, status_code=201)
 @limiter.limit(settings.auth_rate_limit)
 async def register(
     request: Request,
-    response: Response,
     payload: RegisterRequest,
+    db: AsyncSession = Depends(get_db),
+) -> RegisterResponse:
+    ip, ua = _client_meta(request)
+    return await AuthService(db).register(payload, ip_address=ip, user_agent=ua)
+
+
+@router.post("/verify-otp", response_model=AuthTokenResponse)
+@limiter.limit(settings.auth_rate_limit)
+async def verify_otp(
+    request: Request,
+    response: Response,
+    payload: VerifyOTPRequest,
     db: AsyncSession = Depends(get_db),
 ) -> AuthTokenResponse:
     ip, ua = _client_meta(request)
-    return await AuthService(db).register(payload, response, ip_address=ip, user_agent=ua)
+    return await AuthService(db).verify_otp(payload, response, ip_address=ip, user_agent=ua)
+
+
+@router.post("/resend-otp", response_model=MessageResponse)
+@limiter.limit("10/15minutes")
+async def resend_otp(
+    request: Request,
+    payload: ResendOTPRequest,
+    db: AsyncSession = Depends(get_db),
+) -> MessageResponse:
+    ip, ua = _client_meta(request)
+    return await AuthService(db).resend_otp(payload, ip_address=ip, user_agent=ua)
 
 
 @router.post("/login", response_model=AuthTokenResponse)

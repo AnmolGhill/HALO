@@ -31,10 +31,20 @@ class Settings(BaseSettings):
         case_sensitive=False,
     )
 
-    # --- Application metadata ---
+    # --- Application metadata & server binding ---
     app_name: str = "HALO Healthcare API"
     app_version: str = "2.0.0"
     environment: Literal["development", "staging", "production", "test"] = "development"
+    host: str = Field(
+        default="0.0.0.0",
+        description="Network interface uvicorn binds to when running `python -m app.main`.",
+    )
+    port: int = Field(
+        default=8000,
+        ge=1,
+        le=65535,
+        description="TCP port uvicorn listens on (read automatically from `PORT` in server/.env).",
+    )
     debug: bool = False
     log_level: str = "INFO"
     api_v1_prefix: str = "/api/v1"
@@ -70,6 +80,7 @@ class Settings(BaseSettings):
     refresh_token_expire_days: int = Field(default=7, ge=1, le=90)
     password_reset_expire_minutes: int = Field(default=30, ge=5, le=120)
     email_verify_expire_hours: int = Field(default=24, ge=1, le=168)
+    otp_expire_minutes: int = Field(default=10, ge=1, le=60)
 
     # --- Cookies & CSRF Protection ---
     cookie_secure: bool = False

@@ -1,17 +1,36 @@
+# =============================================================================
+# Server .dockerignore — Keeps `server/` image builds lean and secret-free
+# =============================================================================
+
 .git/
 .vscode/
+.idea/
+
+# Secrets & keys
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+
+# Python virtualenvs & caches
 .venv/
 venv/
-__pycache__/
-*.py[cod]
+**/__pycache__/
+**/*.py[cod]
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
 .coverage
 htmlcov/
+
+# Tests & docs
+app/tests/
+pytest.ini
+*.md
+*.pdf
+
+# Runtime artifacts & local DB files
 uploads/
 logs/
 *.log

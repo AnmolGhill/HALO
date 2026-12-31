@@ -29,13 +29,19 @@ class HaloException(Exception):
 
 
 class AuthenticationError(HaloException):
-    def __init__(self, message: str = "Authentication required.") -> None:
+    def __init__(
+        self,
+        message: str = "Authentication required.",
+        *,
+        clear_cookies: bool = False,
+    ) -> None:
         super().__init__(
             message=message,
             status_code=status.HTTP_401_UNAUTHORIZED,
             error_code="UNAUTHORIZED",
             headers={"WWW-Authenticate": "Bearer"},
         )
+        self.clear_cookies = clear_cookies
 
 
 class AuthorizationError(HaloException):
@@ -111,13 +117,18 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(HaloException)
     async def halo_exception_handler(request: Request, exc: HaloException) -> JSONResponse:
-        return _error_response(
+        resp = _error_response(
             status_code=exc.status_code,
             message=exc.message,
             error_code=exc.error_code,
             request=request,
             headers=exc.headers,
         )
+        if getattr(exc, "clear_cookies", False):
+            from app.services.auth_service import clear_auth_cookies
+
+            clear_auth_cookies(resp)
+        return resp
 
     @app.exception_handler(HTTPException)
     async def http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:

@@ -11,6 +11,11 @@
 .env
 .env.*
 !.env.example
+server/.env
+server/.env.*
+!server/.env.example
+*.pem
+*.key
 
 # Python environments & caches
 .venv/
@@ -22,6 +27,12 @@ venv/
 .ruff_cache/
 .coverage
 htmlcov/
+
+# Tests & docs (not needed inside production server image)
+server/app/tests/
+server/pytest.ini
+*.md
+*.pdf
 
 # Frontend artifacts (excluded from server image builds)
 node_modules/

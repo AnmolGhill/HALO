@@ -19,7 +19,9 @@ from app.core.security import (
     create_refresh_token,
     decode_jwt_token,
     generate_csrf_token,
+    generate_otp_code,
     generate_secure_token,
+    hash_otp_code,
     hash_password,
     sha256_digest,
     verify_password,
@@ -38,9 +40,13 @@ from app.schemas.auth import (
     LoginRequest,
     MessageResponse,
     RegisterRequest,
+    RegisterResponse,
+    ResendOTPRequest,
     ResetPasswordRequest,
     UserSummary,
+    VerifyOTPRequest,
 )
+from app.services.email_service import send_verification_otp_email
 
 logger = get_logger("halo.auth")
 
@@ -153,27 +159,35 @@ class AuthService:
         set_auth_cookies(response, refresh_token, csrf_token)
         return access_token, refresh_jti, csrf_token, settings.access_token_expire_minutes * 60
 
-    async def _create_email_verification_token(self, user_id: UUID) -> str:
-        raw_token = generate_secure_token(32)
+    async def _create_email_otp(self, user: User) -> str:
+        """Invalidate prior unused OTPs for this user and store a fresh HMAC-SHA256 6-digit OTP."""
+        now = datetime.now(timezone.utc)
+        await self.db.execute(
+            update(EmailVerificationToken)
+            .where(
+                EmailVerificationToken.user_id == user.id,
+                EmailVerificationToken.used_at.is_(None),
+            )
+            .values(used_at=now)
+        )
+        otp_code = generate_otp_code()
         self.db.add(
             EmailVerificationToken(
-                user_id=user_id,
-                token_hash=sha256_digest(raw_token),
-                expires_at=datetime.now(timezone.utc)
-                + timedelta(hours=settings.email_verify_expire_hours),
+                user_id=user.id,
+                token_hash=hash_otp_code(user.email, "email_verification", otp_code),
+                expires_at=now + timedelta(minutes=settings.otp_expire_minutes),
             )
         )
         await self.db.flush()
-        return raw_token
+        return otp_code
 
     async def register(
         self,
         payload: RegisterRequest,
-        response: Response,
         *,
         ip_address: str | None = None,
         user_agent: str | None = None,
-    ) -> AuthTokenResponse:
+    ) -> RegisterResponse:
         if await self.users.get_by_email(payload.email) is not None:
             raise ConflictError("An account with this email is already registered.")
 
@@ -199,12 +213,72 @@ class AuthService:
             },
         )
         await self.users.create_user(user)
-        raw_verify_token = await self._create_email_verification_token(user.id)
+        otp_code = await self._create_email_otp(user)
+        await self.users.write_audit_log(
+            action="auth.register",
+            actor_user_id=user.id,
+            target_user_id=user.id,
+            ip_address=ip_address,
+            user_agent=user_agent,
+        )
+        await self.db.commit()
+
+        email_sent = await send_verification_otp_email(
+            to_email=user.email,
+            full_name=user.full_name,
+            otp_code=otp_code,
+        )
+        message = (
+            "Verification code sent to your email. Please enter the 6-digit code to activate your account."
+            if email_sent
+            else "Account created, but we could not send the verification email. Please check SMTP settings and try Resend Code."
+        )
+        return RegisterResponse(
+            requires_verification=True,
+            email=user.email,
+            message=message,
+            email_sent=email_sent,
+            dev_otp=otp_code if (settings.expose_dev_tokens and not email_sent) else None,
+        )
+
+    async def verify_otp(
+        self,
+        payload: VerifyOTPRequest,
+        response: Response,
+        *,
+        ip_address: str | None = None,
+        user_agent: str | None = None,
+    ) -> AuthTokenResponse:
+        now = datetime.now(timezone.utc)
+        user = await self.users.get_by_email(payload.email)
+        if user is None or not user.is_active:
+            raise HaloException(
+                "Invalid or expired verification code.",
+                status_code=400,
+                error_code="INVALID_OTP",
+            )
+
+        otp_hash = hash_otp_code(user.email, "email_verification", payload.otp)
+        token_record = await self.users.get_email_verification_token(otp_hash)
+        if (
+            token_record is None
+            or token_record.user_id != user.id
+            or token_record.used_at is not None
+            or (_as_utc(token_record.expires_at) or now) <= now
+        ):
+            raise HaloException(
+                "Invalid or expired verification code.",
+                status_code=400,
+                error_code="INVALID_OTP",
+            )
+
+        token_record.used_at = now
+        user.is_email_verified = True
         access_token, _jti, csrf_token, expires_in = await self._issue_token_pair(
             user, response, ip_address=ip_address, user_agent=user_agent
         )
         await self.users.write_audit_log(
-            action="auth.register",
+            action="auth.email_verified_otp",
             actor_user_id=user.id,
             target_user_id=user.id,
             ip_address=ip_address,
@@ -219,8 +293,39 @@ class AuthService:
             expires_in=expires_in,
             csrf_token=csrf_token,
             user=build_user_summary(user),
-            email_verification_required=True,
-            dev_verification_token=raw_verify_token if settings.expose_dev_tokens else None,
+            email_verification_required=False,
+        )
+
+    async def resend_otp(
+        self,
+        payload: ResendOTPRequest,
+        *,
+        ip_address: str | None = None,
+        user_agent: str | None = None,
+    ) -> MessageResponse:
+        user = await self.users.get_by_email(payload.email)
+        dev_otp: str | None = None
+        if user is not None and user.is_active and not user.is_email_verified:
+            otp_code = await self._create_email_otp(user)
+            await self.users.write_audit_log(
+                action="auth.otp_resent",
+                actor_user_id=user.id,
+                target_user_id=user.id,
+                ip_address=ip_address,
+                user_agent=user_agent,
+            )
+            await self.db.commit()
+            sent = await send_verification_otp_email(
+                to_email=user.email,
+                full_name=user.full_name,
+                otp_code=otp_code,
+            )
+            if settings.expose_dev_tokens and not sent:
+                dev_otp = otp_code
+
+        return MessageResponse(
+            message="If an unverified account matches that email, a new verification code has been sent.",
+            dev_token=dev_otp,
         )
 
     async def login(
@@ -280,6 +385,13 @@ class AuthService:
             await self.db.commit()
             raise AuthenticationError("Invalid email or password.")
 
+        if not user.is_email_verified:
+            raise HaloException(
+                "Please verify your email address before signing in.",
+                status_code=403,
+                error_code="EMAIL_NOT_VERIFIED",
+            )
+
         user.failed_login_attempts = 0
         user.locked_until = None
         if updated_hash:
@@ -319,19 +431,27 @@ class AuthService:
         user_agent: str | None = None,
     ) -> AuthTokenResponse:
         if not refresh_cookie:
-            raise AuthenticationError("Refresh session is missing. Please sign in again.")
+            raise AuthenticationError(
+                "Refresh session is missing. Please sign in again.",
+                clear_cookies=True,
+            )
 
         if not constant_time_compare(csrf_cookie, csrf_header):
-            raise AuthenticationError("CSRF validation failed.")
+            raise AuthenticationError("CSRF validation failed.", clear_cookies=True)
 
-        payload = decode_jwt_token(refresh_cookie, expected_type="refresh")
+        try:
+            payload = decode_jwt_token(refresh_cookie, expected_type="refresh")
+        except AuthenticationError as exc:
+            raise AuthenticationError(exc.message, clear_cookies=True) from exc
         token_hash = sha256_digest(refresh_cookie)
         now = datetime.now(timezone.utc)
 
         session_record = await self.users.get_refresh_session_by_hash(token_hash)
         if session_record is None:
-            clear_auth_cookies(response)
-            raise AuthenticationError("Refresh session not found. Please sign in again.")
+            raise AuthenticationError(
+                "Refresh session not found. Please sign in again.",
+                clear_cookies=True,
+            )
 
         if session_record.is_revoked:
             await self.users.revoke_family(
@@ -346,8 +466,10 @@ class AuthService:
                 user_agent=user_agent,
             )
             await self.db.commit()
-            clear_auth_cookies(response)
-            raise AuthenticationError("Session invalidated for security. Please sign in again.")
+            raise AuthenticationError(
+                "Session invalidated for security. Please sign in again.",
+                clear_cookies=True,
+            )
 
         expires_at = _as_utc(session_record.expires_at)
         if not expires_at or expires_at <= now:
@@ -355,19 +477,19 @@ class AuthService:
             session_record.revoked_at = now
             session_record.revoked_reason = "expired"
             await self.db.commit()
-            clear_auth_cookies(response)
-            raise AuthenticationError("Refresh session expired. Please sign in again.")
+            raise AuthenticationError(
+                "Refresh session expired. Please sign in again.",
+                clear_cookies=True,
+            )
 
         try:
             user_id = UUID(str(payload["sub"]))
         except (ValueError, KeyError) as exc:
-            clear_auth_cookies(response)
-            raise AuthenticationError("Invalid refresh session.") from exc
+            raise AuthenticationError("Invalid refresh session.", clear_cookies=True) from exc
 
         user = await self.users.get_by_id(user_id)
         if user is None or not user.is_active:
-            clear_auth_cookies(response)
-            raise AuthenticationError("User account is unavailable.")
+            raise AuthenticationError("User account is unavailable.", clear_cookies=True)
 
         access_token, new_jti, csrf_token, expires_in = await self._issue_token_pair(
             user,
@@ -538,6 +660,13 @@ class AuthService:
             raise HaloException("Account is unavailable.", status_code=404, error_code="NOT_FOUND")
 
         user.password_hash = hash_password(payload.new_password)
+        if not user.is_email_verified:
+            raise HaloException(
+                "Please verify your email address before signing in.",
+                status_code=403,
+                error_code="EMAIL_NOT_VERIFIED",
+            )
+
         user.failed_login_attempts = 0
         user.locked_until = None
         token_record.used_at = now

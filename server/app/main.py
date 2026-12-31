@@ -25,7 +25,7 @@ from slowapi.errors import RateLimitExceeded
 
 import app.models  # noqa: F401  -- Ensures ORM models register on Base.metadata
 from app.api.v1.api import api_v1_router
-from app.core.config import settings
+from app.core.config import get_settings, settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging, get_logger
 from app.db.session import AsyncSessionLocal, check_database_health, engine
@@ -124,3 +124,15 @@ def create_app() -> FastAPI:
 
 
 app = create_app()
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    settings = get_settings()
+    uvicorn.run(
+        "app.main:app",
+        host=settings.host,
+        port=settings.port,
+        reload=settings.debug,
+    )

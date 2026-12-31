@@ -19,6 +19,8 @@ from app.core.security import (
     create_access_token,
     create_refresh_token,
     decode_jwt_token,
+    generate_otp_code,
+    hash_otp_code,
     hash_password,
     is_legacy_bcrypt_hash,
     sha256_digest,
@@ -105,6 +107,13 @@ def test_jwt_lifecycle_expiry_and_type_checks() -> None:
         decode_jwt_token(expired, expected_type="access")
 
     assert len(sha256_digest(refresh)) == 64
+
+    otp = generate_otp_code()
+    assert len(otp) == 6 and otp.isdigit()
+    h1 = hash_otp_code("alice@example.com", "email_verification", otp)
+    h2 = hash_otp_code("ALICE@example.com", "email_verification", otp)
+    h3 = hash_otp_code("alice@example.com", "password_reset", otp)
+    assert h1 == h2 and h1 != h3 and len(h1) == 64
 
 
 def test_validators_and_register_schema() -> None:
@@ -194,6 +203,8 @@ async def test_async_health_endpoints_security_headers_and_openapi() -> None:
 
             paths = app.openapi()["paths"]
             assert "/api/v1/auth/register" in paths
+            assert "/api/v1/auth/verify-otp" in paths
+            assert "/api/v1/auth/resend-otp" in paths
             assert "/api/v1/auth/login" in paths
             assert "/api/v1/auth/refresh" in paths
             assert "/api/v1/reports/analyze" in paths

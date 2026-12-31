@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faExclamationTriangle, faTimes, faInfoCircle } from '@fortawesome/free-solid-svg-icons';
+import { faTimes, faInfoCircle } from '@fortawesome/free-solid-svg-icons';
 import { testConnection } from '../services/api';
 
 const BackendStatus = () => {
@@ -18,7 +18,7 @@ const BackendStatus = () => {
           setIsBackendAvailable(true);
           setShowWarning(false);
         }
-      } catch (error) {
+      } catch {
         setIsBackendAvailable(false);
         setShowWarning(true);
       }
@@ -90,7 +90,7 @@ const BackendStatus = () => {
         </button>
       </div>
       
-      <style jsx>{`
+      <style>{`
         @keyframes slideInRight {
           from {
             transform: translateX(100%);

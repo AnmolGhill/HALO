@@ -62,6 +62,57 @@ export function AuthProvider({ children }) {
         err.response?.data?.error ||
         err.response?.data?.detail ||
         "Could not reach HALO.";
+      const code = err.response?.data?.code || null;
+      setError(message);
+      return { success: false, error: message, code };
+    }
+  }
+
+  async function signUp(email, password, profile) {
+    try {
+      const { data } = await apiService.auth.register({
+        ...profile,
+        email,
+        password,
+      });
+      setError("");
+      // Do NOT log in until the user verifies their 6-digit email OTP.
+      if (data.requires_verification) {
+        return {
+          success: true,
+          requiresVerification: true,
+          email: data.email || email,
+          message: data.message,
+          emailSent: data.email_sent,
+        };
+      }
+      setAuthTokens(data.access_token || data.token, data.csrf_token);
+      setUser(data.user);
+      return { success: true, requiresVerification: false, data };
+    } catch (err) {
+      const message =
+        err.response?.data?.error ||
+        err.response?.data?.detail ||
+        "Could not reach HALO.";
+      setError(message);
+      return { success: false, error: message };
+    }
+  }
+
+  async function verifyOTP(email, otp) {
+    return authenticate(() => apiService.auth.verifyOTP(email, otp));
+  }
+
+  async function resendOTP(email) {
+    try {
+      const { data } = await apiService.auth.resendOTP(email);
+      setError("");
+      return { success: true, message: data.message };
+    } catch (err) {
+      const message =
+        err.response?.data?.error ||
+        err.response?.data?.detail ||
+        "Could not resend verification code.";
       setError(message);
       return { success: false, error: message };
     }
@@ -91,10 +142,9 @@ export function AuthProvider({ children }) {
         signOut,
         signIn: (email, password) =>
           authenticate(() => apiService.auth.login({ email, password })),
-        signUp: (email, password, profile) =>
-          authenticate(() =>
-            apiService.auth.register({ ...profile, email, password }),
-          ),
+        signUp,
+        verifyOTP,
+        resendOTP,
       }}
     >
       {children}

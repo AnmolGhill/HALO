@@ -1,71 +1,87 @@
-# HALO FastAPI Server (`server/`)
+# HALO FastAPI Server (`HALO/server/`)
 
-This directory contains the Python 3.12+ FastAPI backend for **HALO (Healthcare AI Linked Operations)**.
+[![Python](https://img.shields.io/badge/Python-3.12+-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![PostgreSQL](https://img.shields.io/badge/Database-Neon_asyncpg-4169E1?logo=postgresql&logoColor=white)](https://neon.tech/)
 
-> **Database Policy:** Connects exclusively to **Neon PostgreSQL** using **async SQLAlchemy 2.x** (`create_async_engine`, `AsyncSession`, `async_sessionmaker`) and **`asyncpg`**. SQLite, `psycopg`, and `psycopg2` are completely removed — there is no local database file and no fallback.
+Asynchronous FastAPI backend for **HALO (Healthcare AI Linked Operations)** connected exclusively to **Neon PostgreSQL** via **SQLAlchemy 2.x (`create_async_engine`, `AsyncSession`, `async_sessionmaker`)** and **`asyncpg`**.
 
-## Architecture Layout
+> ℹ️ SQLite, `psycopg`, and `psycopg2` are completely removed. There is no local database file and no fallback.
 
-```text
-server/
-├── app/
-│   ├── main.py                 # FastAPI factory, lifespan, CORS, health endpoints
-│   ├── core/
-│   │   ├── config.py           # Pydantic Settings v2 (validates PostgreSQL URLs only)
-│   │   ├── exceptions.py       # Centralized leak-free exception handlers
-│   │   ├── logging.py          # Structured JSON logging with secret/PII redaction
-│   │   └── security.py         # Argon2id hashing, PyJWT, SHA-256 digests, CSRF
-│   ├── db/
-│   │   ├── base.py             # SQLAlchemy DeclarativeBase
-│   │   └── session.py          # Async pooled asyncpg engine, AsyncSessionLocal, get_db()
-│   ├── api/v1/
-│   │   ├── api.py              # Central v1 router aggregator
-│   │   └── endpoints/          # auth, users, dashboard, reports, medicines, predictions, medical_images, ai_assistant
-│   ├── models/                 # SQLAlchemy ORM models (PostgreSQL tables)
-│   ├── schemas/                # Pydantic v2 input/output validation schemas
-│   ├── services/               # Business logic & Google Gemini AI integration
-│   ├── repositories/           # Reusable PostgreSQL query classes
-│   ├── middleware/             # Security headers, correlation IDs, SlowAPI rate limiter
-│   ├── dependencies/           # get_db, get_current_user, require_roles, ensure_patient_access
-│   ├── utils/                  # Validators & magic-byte file upload security
-│   └── tests/                  # Pytest unit & optional PostgreSQL integration tests
-├── alembic/                    # PostgreSQL migration environment & version scripts
-├── alembic.ini                 # Alembic config (reads DATABASE_URL from .env)
-├── requirements.txt            # Locked Python dependency ranges
-├── .env.example                # Environment variable template
-├── .dockerignore               # Server Docker ignore rules
-└── Dockerfile                  # Production non-root container image
-```
+---
 
-## Quick Start (Windows PowerShell)
+## 🚀 Quick Start (Windows PowerShell)
 
 ```powershell
-cd server
+cd HALO\server
 uv venv .venv --python 3.12
 uv pip install --python .venv/Scripts/python.exe -r requirements.txt
 copy .env.example .env
-# Edit .env with your Neon DATABASE_URL, JWT_SECRET_KEY, and GEMINI_API_KEY
+# Fill in DATABASE_URL (Neon), JWT_SECRET_KEY, and GEMINI_API_KEY in server/.env
 
-# Run migrations against Neon PostgreSQL
-.\.venv\Scripts\alembic.exe upgrade head
+# Apply migrations to Neon PostgreSQL
+.\.venv\Scripts\python.exe -m alembic upgrade head
 
-# Start development server
-.\.venv\Scripts\uvicorn.exe app.main:app --reload --port 8000
+# Start server (reads HOST, PORT, and DEBUG from server/.env automatically)
+.\.venv\Scripts\python.exe -m app.main
 ```
 
-## Neon PostgreSQL & Alembic Commands
+If your virtual environment is already activated:
+```powershell
+python -m app.main
+```
+
+---
+
+## 🧱 Folder Layout
+
+```text
+HALO/server/
+├── alembic/                 # Async PostgreSQL migrations (NullPool + TLS)
+├── alembic.ini              # Reads DATABASE_URL / DIRECT_DATABASE_URL dynamically
+├── app/
+│   ├── main.py              # FastAPI factory, lifespan, CORS, health probes, __main__ runner
+│   ├── core/                # config.py, security.py, exceptions.py, logging.py
+│   ├── db/                  # base.py & session.py (asyncpg engine & AsyncSessionLocal)
+│   ├── api/v1/              # api.py + endpoints/
+│   ├── models/              # SQLAlchemy ORM models (PostgreSQL tables)
+│   ├── schemas/             # Pydantic v2 schemas
+│   ├── services/            # Business logic & Gemini AI wrapper
+│   ├── repositories/        # Async SQLAlchemy data-access queries
+│   ├── dependencies/        # get_db, get_current_user, RBAC, ensure_patient_access
+│   ├── middleware/          # Security headers, X-Request-ID, SlowAPI rate limiter
+│   ├── utils/               # Validators & magic-byte file upload handler
+│   └── tests/               # Offline unit tests + optional live asyncpg test
+├── .dockerignore
+├── .env.example
+├── .gitignore
+├── Dockerfile
+├── pytest.ini
+├── requirements.txt
+└── README.md
+```
+
+---
+
+## 🔧 Common Commands
 
 ```powershell
-.\.venv\Scripts\alembic.exe current
-.\.venv\Scripts\alembic.exe history
-.\.venv\Scripts\alembic.exe revision --autogenerate -m "description"
-.\.venv\Scripts\alembic.exe upgrade head
+# Alembic migrations
+.\.venv\Scripts\python.exe -m alembic current
+.\.venv\Scripts\python.exe -m alembic history
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m alembic revision --autogenerate -m "describe change"
+
+# Run automated tests
+.\.venv\Scripts\python.exe -m pytest -v
+
+# Check health endpoints
+# http://localhost:8000/healthz
+# http://localhost:8000/readyz
+# http://localhost:8000/api/v1/health
+# http://localhost:8000/docs
 ```
 
-## Testing
+---
 
-```powershell
-.\.venv\Scripts\pytest.exe -v
-```
-
-For live PostgreSQL integration tests, set `TEST_DATABASE_URL` to a dedicated test database (never your production Neon database).
+⬅️ Back to [../README.md](../README.md) · Database & Docker Guide: [../DATABASE_AND_DEPLOYMENT_GUIDE.md](../DATABASE_AND_DEPLOYMENT_GUIDE.md)

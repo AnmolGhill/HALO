@@ -12,7 +12,7 @@ from app.utils.validators import normalize_email, validate_phone, validate_stron
 
 
 class UserSummary(BaseModel):
-    """Public user payload returned by auth endpoints (compatible with existing HALO frontend)."""
+    """Public user payload returned by auth endpoints."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -30,7 +30,7 @@ class UserSummary(BaseModel):
 
 
 class RegisterRequest(BaseModel):
-    """Supports both snake_case and camelCase keys expected by existing React forms."""
+    """Supports both snake_case and camelCase keys expected by React forms."""
 
     model_config = ConfigDict(populate_by_name=True, str_strip_whitespace=True)
 
@@ -63,6 +63,36 @@ class RegisterRequest(BaseModel):
         return self
 
 
+class RegisterResponse(BaseModel):
+    """Returned after registration — NO session tokens until email OTP is verified."""
+
+    success: bool = True
+    requires_verification: bool = True
+    email: EmailStr
+    message: str
+    email_sent: bool = True
+    dev_otp: str | None = None
+
+
+class VerifyOTPRequest(BaseModel):
+    email: EmailStr
+    otp: str = Field(..., pattern=r"^\d{6}$", description="6-digit verification code sent by email.")
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def norm_email(cls, v: str) -> str:
+        return normalize_email(v) if isinstance(v, str) else v
+
+
+class ResendOTPRequest(BaseModel):
+    email: EmailStr
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def norm_email(cls, v: str) -> str:
+        return normalize_email(v) if isinstance(v, str) else v
+
+
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str = Field(..., min_length=1, max_length=128)
@@ -81,8 +111,7 @@ class AuthTokenResponse(BaseModel):
     expires_in: int
     csrf_token: str
     user: UserSummary
-    email_verification_required: bool = True
-    dev_verification_token: str | None = None
+    email_verification_required: bool = False
 
 
 class VerifyEmailRequest(BaseModel):

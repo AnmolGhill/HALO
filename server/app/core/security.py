@@ -11,6 +11,7 @@ For beginners:
 from __future__ import annotations
 
 import hashlib
+import hmac
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -78,6 +79,18 @@ def sha256_digest(raw_value: str) -> str:
 def generate_secure_token(nbytes: int = 32) -> str:
     """Generate a URL-safe cryptographically secure random token."""
     return secrets.token_urlsafe(nbytes)
+
+
+def generate_otp_code() -> str:
+    """Generate a cryptographically secure 6-digit numeric OTP code."""
+    return f"{secrets.randbelow(1_000_000):06d}"
+
+
+def hash_otp_code(email: str, purpose: str, otp_code: str) -> str:
+    """Compute a domain-separated HMAC-SHA256 digest so raw OTPs are never stored in DB."""
+    message = f"{email.strip().lower()}:{purpose}:{otp_code.strip()}".encode("utf-8")
+    key = settings.jwt_secret_key.encode("utf-8")
+    return hmac.new(key, message, hashlib.sha256).hexdigest()
 
 
 def generate_csrf_token() -> str:
